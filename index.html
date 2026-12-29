@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Match Hub</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:white;font-family:Arial,sans-serif}
+header{padding:20px 5%;background:#121a30;border-bottom:1px solid #293653;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:25px;font-weight:bold;color:#65e69a}
+main{max-width:1100px;margin:30px auto;padding:0 18px}
+h1{font-size:30px}
+h2{color:#65e69a}
+.panel{background:#141e35;border:1px solid #293653;border-radius:14px;padding:20px;margin:18px 0}
+input,select,button{padding:12px;border-radius:8px;border:1px solid #394866;background:#202c46;color:white;margin:5px}
+input{max-width:100%}
+button{cursor:pointer;background:#236d50;border:0;font-weight:bold}
+button:hover{background:#31956b}
+.secondary{background:#35415c}
+.danger{background:#a83b4c}
+.group-grid,.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+.group-card{background:#1c2943;padding:18px;border-radius:12px;border:1px solid #344765}
+.player{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid #34415b}
+.team{background:#1b2943;padding:15px;border-radius:12px}
+.hidden{display:none}
+.small{color:#aebbd2;font-size:13px}
+button:disabled{opacity:.4;cursor:not-allowed}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">🦖 MATCH HUB</div>
+<div>🏆 Gaming Center</div>
+</header>
+
+<main>
+
+<section id="hub">
+<h1>🏠 Group Hub</h1>
+<p class="small">Find your group or create your own.</p>
+
+<div class="panel">
+<h2>🔎 Find a Group</h2>
+<input id="searchName" placeholder="Search group name">
+<button onclick="searchGroups()">Search</button>
+<div id="searchResults"></div>
+</div>
+
+<div class="panel">
+<h2>➕ Create a Group</h2>
+<input id="newGroup" placeholder="Group name">
+<input id="newPassword" placeholder="Group password">
+<input id="adminName" placeholder="Admin name">
+<button onclick="createGroup()">Create Group</button>
+<p class="small">The creator becomes the group's admin. Admins organize but do not play.</p>
+</div>
+
+<div class="panel">
+<h2>🎮 My Groups</h2>
+<div id="myGroups" class="group-grid"></div>
+</div>
+</section>
+
+<section id="groupPage" class="hidden">
+<button class="secondary" onclick="goHome()">← Group Hub</button>
+<h1 id="groupTitle"></h1>
+<p id="adminLabel" class="small"></p>
+
+<div class="panel">
+<h2>👥 Players</h2>
+<input id="playerName" placeholder="Player name">
+<input id="playerSkill" type="number" min="1" max="100" value="50" placeholder="Skill 1–100">
+<button onclick="addPlayer()">Add Player</button>
+<div id="players"></div>
+</div>
+
+<div class="panel">
+<h2>⚖️ Team Generator</h2>
+<p class="small">Teams are automatically balanced by skill.</p>
+<button onclick="generateTeams()">🎲 Generate Teams</button>
+<button class="secondary" onclick="generateTeams()">🔄 Spin Again</button>
+<button class="secondary" onclick="lockTeams()">🔒 Lock / Unlock Teams</button>
+<p id="teamStatus" class="small"></p>
+<div id="teams" class="teams"></div>
+</div>
+
+<div class="panel">
+<h2>🏆 Match Score</h2>
+<input id="scoreA" type="number" min="0" placeholder="Team A score">
+<input id="scoreB" type="number" min="0" placeholder="Team B score">
+<button onclick="saveScore()">Save Result</button>
+<div id="history"></div>
+</div>
+
+<div class="panel">
+<h2>⚙️ Group Settings</h2>
+<button class="danger" onclick="leaveGroup()">Leave Group</button>
+</div>
+</section>
+
+</main>
+
+<script>
+let groups = [];
+let joined = [];
+let current = null;
+let teamsLocked = false;
+
+function createGroup(){
+ const name=document.getElementById("newGroup").value.trim();
+ const password=document.getElementById("newPassword").value;
+ const admin=document.getElementById("adminName").value.trim();
+
+ if(!name||!password||!admin)return alert("Fill in all fields!");
+ if(groups.some(g=>g.name.toLowerCase()===name.toLowerCase()))return alert("Group already exists!");
+
+ const group={
+  id:Date.now(),
+  name,password,admin,
+  players:[],
+  history:[]
+ };
+ groups.push(group);
+ joined.push(group.id);
+ openGroup(group.id);
+ renderHub();
+}
+
+function searchGroups(){
+ const q=document.getElementById("searchName").value.toLowerCase();
+ const results=document.getElementById("searchResults");
+ const found=groups.filter(g=>g.name.toLowerCase().includes(q));
+ results.innerHTML="";
+
+ if(!found.length){results.textContent="No groups found.";return;}
+
+ found.forEach(g=>{
+  const card=document.createElement("div");
+  card.className="group-card";
+  const title=document.createElement("strong");
+  title.textContent=g.name;
+  const join=document.createElement("button");
+  join.textContent="Join Group";
+  join.onclick=()=>joinGroup(g.id);
+  card.append(title,document.createElement("br"),join);
+  results.append(card);
+ });
+}
+
+function joinGroup(id){
+ const g=groups.find(x=>x.id===id);
+ const password=prompt("Enter the group password:");
+ if(password===null)return;
+ if(password!==g.password)return alert("Wrong password!");
+ if(!joined.includes(id))joined.push(id);
+ openGroup(id);
+ renderHub();
+}
+
+function renderHub(){
+ const area=document.getElementById("myGroups");
+ area.innerHTML="";
+ joined.forEach(id=>{
+  const g=groups.find(x=>x.id===id);
+  if(!g)return;
+  const card=document.createElement("div");
+  card.className="group-card";
+  const title=document.createElement("h3");
+  title.textContent="🎮 "+g.name;
+  const count=document.createElement("p");
+  count.textContent=g.players.length+" players";
+  const open=document.createElement("button");
+  open.textContent="Open Group";
+  open.onclick=()=>openGroup(id);
+  card.append(title,count,open);
+  area.append(card);
+ });
+}
+
+function openGroup(id){
+ current=groups.find(g=>g.id===id);
+ if(!current)return;
+ teamsLocked=false;
+ document.getElementById("hub").classList.add("hidden");
+ document.getElementById("groupPage").classList.remove("hidden");
+ document.getElementById("groupTitle").textContent="🎮 "+current.name;
+ document.getElementById("adminLabel").textContent="👑 Admin: "+current.admin+" (does not play)";
+ document.getElementById("teamStatus").textContent="";
+ renderPlayers();
+ renderHistory();
+ document.getElementById("teams").innerHTML="";
+}
+
+function goHome(){
+ current=null;
+ document.getElementById("groupPage").classList.add("hidden");
+ document.getElementById("hub").classList.remove("hidden");
+ renderHub();
+}
+
+function addPlayer(){
+ if(teamsLocked)return alert("Unlock teams first!");
+ const name=document.getElementById("playerName").value.trim();
+ const skill=Number(document.getElementById("playerSkill").value);
+ if(!name)return alert("Enter a player name!");
+ if(!Number.isInteger(skill)||skill<1||skill>100)return alert("Skill must be 1–100!");
+ current.players.push({name,skill});
+ document.getElementById("playerName").value="";
+ renderPlayers();
+ renderHub();
+}
+
+function deletePlayer(index){
+ if(teamsLocked)return alert("Unlock teams first!");
+ current.players.splice(index,1);
+ renderPlayers();
+ renderHub();
+}
+
+function renderPlayers(){
+ const area=document.getElementById("players");
+ area.innerHTML="";
+ current.players.forEach((p,i)=>{
+  const row=document.createElement("div");
+  row.className="player";
+  const info=document.createElement("span");
+  info.textContent=p.name+" — Skill "+p.skill;
+  const del=document.createElement("button");
+  del.className="danger";
+  del.textContent="Delete";
+  del.onclick=()=>deletePlayer(i);
+  row.append(info,del);
+  area.append(row);
+ });
+}
+
+function generateTeams(){
+ if(teamsLocked)return alert("Unlock teams first!");
+ const players=current.players;
+ if(players.length<2)return alert("Add at least 2 players!");
+
+ let best=null,bestDiff=Infinity;
+ const n=Math.floor(players.length/2);
+
+ for(let attempt=0;attempt<3000;attempt++){
+  const shuffled=[...players].sort(()=>Math.random()-.5);
+  const a=shuffled.slice(0,n);
+  const b=shuffled.slice(n);
+  const sa=a.reduce((s,p)=>s+p.skill,0);
+  const sb=b.reduce((s,p)=>s+p.skill,0);
+  const diff=Math.abs(sa-sb);
+  if(diff<bestDiff){bestDiff=diff;best={a,b};}
+  if(diff===0)break;
+ }
+
+ showTeams(best);
+}
+
+function showTeams(result){
+ const area=document.getElementById("teams");
+ area.innerHTML="";
+ ["a","b"].forEach((key,index)=>{
+  const box=document.createElement("div");
+  box.className="team";
+  const title=document.createElement("h2");
+  title.textContent=index===0?"🟢 Team A":"🔵 Team B";
+  box.append(title);
+  result[key].forEach(p=>{
+   const line=document.createElement("p");
+   line.textContent=p.name+" ("+p.skill+")";
+   box.append(line);
+  });
+  area.append(box);
+ });
+ const extra=current.players.length%2;
+ document.getElementById("teamStatus").textContent=
+ "Teams balanced! "+(extra?"One team has one extra player.":"Equal player numbers.");
+}
+
+function lockTeams(){
+ teamsLocked=!teamsLocked;
+ document.getElementById("teamStatus").textContent=
+ teamsLocked?"🔒 Teams locked!":"🔓 Teams unlocked!";
+}
+
+function saveScore(){
+ const a=Number(document.getElementById("scoreA").value);
+ const b=Number(document.getElementById("scoreB").value);
+ if(document.getElementById("scoreA").value===""||document.getElementById("scoreB").value==="")return alert("Enter both scores!");
+ if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0)return alert("Enter valid scores!");
+ current.history.unshift("Team A "+a+" — "+b+" Team B");
+ renderHistory();
+ document.getElementById("scoreA").value="";
+ document.getElementById("scoreB").value="";
+}
+
+function renderHistory(){
+ const area=document.getElementById("history");
+ area.innerHTML="";
+ current.history.forEach(item=>{
+  const p=document.createElement("p");
+  p.textContent="🏆 "+item;
+  area.append(p);
+ });
+}
+
+function leaveGroup(){
+ if(!confirm("Leave this group?"))return;
+ joined=joined.filter(id=>id!==current.id);
+ goHome();
+}
+
+renderHub();
+</script>
+</body>
+</html>
